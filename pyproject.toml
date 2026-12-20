@@ -1,10 +1,15 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "todo-cli"
 version = "0.2.0"
+description = "A fast CLI task manager with SQLite storage and Termux:API support"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "bagboiflex-eng"}]
 dependencies = ["rich>=13.7.0"]
 
 [project.optional-dependencies]
@@ -12,3 +17,6 @@ dev = ["pytest>=8.0.0"]
 
 [project.scripts]
 todo = "todo_cli.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["todo_cli*"]
