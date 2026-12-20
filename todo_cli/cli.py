@@ -3,25 +3,31 @@ import json
 import sys
 from rich.console import Console
 from rich.table import Table
-from todo_cli.storage import add_task, complete_task, delete_task, load_tasks
+from todo_cli.android import get_clipboard
+from todo_cli.db import add_task, complete_task, delete_task, get_all_tasks
+from todo_cli.remind import send_reminder
 
 console = Console()
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="todo", description="A modern CLI task manager.")
+    parser = argparse.ArgumentParser(prog="todo", description="SQLite + Termux CLI task manager.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    add_p = subparsers.add_parser("add", help="Add a new task to your list")
-    add_p.add_argument("title", help="Task description")
+    add_p = subparsers.add_parser("add", help="Add a new task")
+    add_p.add_argument("title", nargs="?", help="Task description")
+    add_p.add_argument("-p", "--priority", choices=["low", "normal", "high"], default="normal")
+    add_p.add_argument("-c", "--clipboard", action="store_true", help="Use text from Android clipboard")
 
     done_p = subparsers.add_parser("done", help="Mark a task as completed")
     done_p.add_argument("task_id", type=int, help="ID of the task")
 
-    del_p = subparsers.add_parser("delete", help="Remove a task from your list")
+    del_p = subparsers.add_parser("delete", help="Remove a task")
     del_p.add_argument("task_id", type=int, help="ID of the task")
 
-    list_p = subparsers.add_parser("list", help="List all saved tasks")
+    list_p = subparsers.add_parser("list", help="List all tasks")
     list_p.add_argument("--json", action="store_true", dest="as_json", help="Output raw JSON")
+
+    subparsers.add_parser("remind", help="Trigger an Android notification for pending tasks")
 
     return parser
 
@@ -31,19 +37,24 @@ def main(argv: list[str] | None = None):
         args = parser.parse_args(argv)
 
         if args.command == "add":
-            task = add_task(args.title)
-            console.print(f"[green]Added #{task['id']}:[/green] {task['title']}")
+            text = get_clipboard() if args.clipboard else (args.title or "")
+            task_id = add_task(text, priority=args.priority)
+            console.print(f"[green]Added #{task_id} [{args.priority}]:[/green] {text.strip()}")
 
         elif args.command == "done":
-            task = complete_task(args.task_id)
-            console.print(f"[green]Completed #{task['id']}:[/green] {task['title']}")
+            complete_task(args.task_id)
+            console.print(f"[green]Completed #{args.task_id}[/green]")
 
         elif args.command == "delete":
-            task = delete_task(args.task_id)
-            console.print(f"[yellow]Deleted #{task['id']}:[/yellow] {task['title']}")
+            delete_task(args.task_id)
+            console.print(f"[yellow]Deleted #{args.task_id}[/yellow]")
+
+        elif args.command == "remind":
+            send_reminder()
+            console.print("[cyan]Reminder check triggered.[/cyan]")
 
         elif args.command == "list":
-            tasks = load_tasks()
+            tasks = get_all_tasks()
             if args.as_json:
                 print(json.dumps(tasks, indent=2))
                 return
@@ -51,14 +62,15 @@ def main(argv: list[str] | None = None):
                 console.print("[yellow]No tasks yet. Run 'todo add' to create one.[/yellow]")
                 return
 
-            table = Table(title="Your Tasks")
+            table = Table(title="Your Tasks (SQLite)")
             table.add_column("ID", style="cyan", no_wrap=True)
+            table.add_column("Priority", style="magenta")
             table.add_column("Task", style="white")
             table.add_column("Status", style="green")
 
             for t in tasks:
                 status = "Done" if t["done"] else "Pending"
-                table.add_row(str(t["id"]), t["title"], status)
+                table.add_row(str(t["id"]), t["priority"], t["title"], status)
             console.print(table)
 
     except (ValueError, KeyError) as e:
